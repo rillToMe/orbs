@@ -391,6 +391,16 @@ function Core({
         ) *
         config.breathing;
 
+        const wakePulse =
+            state === "wake"
+                ? Math.max(
+                    0,
+                    Math.sin(
+                    time * 8
+                    )
+                ) * 0.08
+                : 0;
+
         /*
         * Audio-driven scale.
         */
@@ -400,9 +410,10 @@ function Core({
         mid * 0.03;
 
         mesh.scale.setScalar(
-        1 +
-        breath +
-        audioScale
+            1 +
+            breath +
+            audioScale +
+            wakePulse
         );
 
         /*
@@ -505,23 +516,44 @@ function EnergyRing({
     material.opacity =
       opacityRef.current;
 
+    /*
+     * Continuous rotation.
+     */
     ringRef.current.rotation.z +=
-      config.ringSpeed *
-      0.01;
+      config.ringSpeed * 0.01;
 
+    /*
+     * Gentle tilt.
+     */
     ringRef.current.rotation.x =
       Math.PI / 2 +
       Math.sin(time * 0.4) *
         0.12;
 
     /*
-     * Listening / Speaking:
-     * ring sedikit berdenyut.
+     * State-specific pulse.
      */
-    if (
+    if (state === "wake") {
+      /*
+       * WAKE:
+       * stronger and faster pulse.
+       */
+      const pulse =
+        1 +
+        Math.sin(time * 8) *
+          0.08;
+
+      ringRef.current.scale.setScalar(
+        pulse
+      );
+    } else if (
       state === "listening" ||
       state === "speaking"
     ) {
+      /*
+       * LISTENING / SPEAKING:
+       * subtle pulse.
+       */
       const pulse =
         1 +
         Math.sin(time * 4) *
@@ -531,14 +563,24 @@ function EnergyRing({
         pulse
       );
     } else {
-      ringRef.current.scale.setScalar(1);
+      /*
+       * IDLE / THINKING:
+       * no scale pulse.
+       */
+      ringRef.current.scale.setScalar(
+        1
+      );
     }
   });
 
   return (
     <mesh
       ref={ringRef}
-      rotation={[Math.PI / 2, 0, 0]}
+      rotation={[
+        Math.PI / 2,
+        0,
+        0,
+      ]}
     >
       <torusGeometry
         args={[
@@ -644,21 +686,31 @@ function OrbScene({
       <Sparkles
         count={
             state === "wake"
-            ? 240
+            ? 300
             : 150
         }
-        scale={4.2}
+        scale={
+            state === "wake"
+            ? 4.8
+            : 4.2
+        }
         size={
             state === "thinking"
             ? 0.9
-            : 1.0
+            : state === "wake"
+                ? 1.15
+                : 1.0
         }
-        speed={config.particleSpeed}
+        speed={
+            state === "wake"
+            ? 1.2
+            : config.particleSpeed
+        }
         opacity={
             state === "idle"
             ? 0.22
             : state === "wake"
-                ? 0.42
+                ? 0.55
                 : 0.32
         }
         />

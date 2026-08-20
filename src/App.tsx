@@ -1,10 +1,12 @@
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import AssistantOrb from "./components/AssistantOrb";
 import { useAssistantState } from "./hooks/useAssistantState";
 import { useAudioAnalyzer } from "./hooks/useAudioAnalyzer";
 import { useSpeechRecognition } from "./hooks/useSpeechRecognition";
 import { useGlobalHotkey } from "./hooks/useGlobalHotkey";
+import { useWindowBehavior } from "./hooks/useWindowBehavior";
+import { useInteractionHotkey } from "./hooks/useInteractionHotkey";
 
 import "./App.css";
 
@@ -13,6 +15,19 @@ function App() {
     state,
     setState,
   } = useAssistantState();
+
+  const [
+    isInteractive,
+    setIsInteractive,
+  ] = useState(false);
+
+  useWindowBehavior(
+    isInteractive,
+  );
+
+  /*
+   * SPEECH RECOGNITION
+   */
 
   const {
     transcript,
@@ -23,76 +38,144 @@ function App() {
     stop: stopSpeech,
   } = useSpeechRecognition();
 
-  const handleSpeechFinished =
-    useCallback(() => {
-      stopSpeech();
-
-      setState("thinking");
-    }, [
-      stopSpeech,
-      setState,
-    ]);
+  /*
+   * AUDIO ANALYZER + VAD
+   */
 
   const {
     audioData,
     isListening,
     error,
+    speechEnded,
     start,
     stop,
-  } = useAudioAnalyzer({
-    onSilence:
-      handleSpeechFinished,
-  });
+  } = useAudioAnalyzer();
 
-  const handleListen = useCallback (async () => {
-    if (
-      isListening ||
-      isRecognizing
-    ) {
-      stop();
+  const handleSpeechFinished =
+    useCallback(() => {
       stopSpeech();
-
-      setState("idle");
-
-      return;
-    }
-
-    await start();
-
-    const started =
-      startSpeech();
-
-    if (!started) {
       stop();
+
+      setState("thinking");
+    }, [
+      stopSpeech,
+      stop,
+      setState,
+    ]);
+
+  useEffect(() => {
+    if (!speechEnded) {
       return;
     }
 
-    setState("listening");
+    handleSpeechFinished();
   }, [
-    isListening,
-    isRecognizing,
-    start,
-    stop,
-    startSpeech,
-    stopSpeech,
-    setState,
+    speechEnded,
+    handleSpeechFinished,
   ]);
+
+  /*
+   * START / STOP VOICE
+   */
+
+  const handleListen =
+    useCallback(async () => {
+      /*
+       * Kalau sedang aktif,
+       * Ctrl + Space = stop.
+       */
+      if (
+        isListening ||
+        isRecognizing
+      ) {
+        stop();
+        stopSpeech();
+
+        setState("idle");
+
+        return;
+      }
+
+      setState("wake");
+
+      await new Promise<void>(
+        (resolve) => {
+          window.setTimeout(
+            resolve,
+            350,
+          );
+        },
+      );
+
+      /*
+       * Mulai microphone.
+       */
+      await start();
+
+      /*
+       * Mulai speech recognition.
+       */
+      const started =
+        startSpeech();
+
+      if (!started) {
+        stop();
+        setState("idle");
+
+        return;
+      }
+
+      /*
+       * Masuk ke LISTENING.
+       */
+      setState("listening");
+    }, [
+      isListening,
+      isRecognizing,
+      start,
+      stop,
+      startSpeech,
+      stopSpeech,
+      setState,
+    ]);
+
+
+    const handleInteractionPressed =
+        useCallback(() => {
+          setIsInteractive(true);
+        }, []);
+
+      const handleInteractionReleased =
+        useCallback(() => {
+          setIsInteractive(false);
+        }, []);
+
+      useInteractionHotkey({
+        onPressed:
+          handleInteractionPressed,
+
+        onReleased:
+          handleInteractionReleased,
+     });
+
+  /*
+   * GLOBAL HOTKEY
+   */
 
   useGlobalHotkey({
     onPressed: handleListen,
   });
 
   /*
-   * When speech recognition finishes,
-   * move the assistant into thinking state.
+   * FINAL TRANSCRIPT
    */
+
   useEffect(() => {
     if (
       transcript &&
       !isRecognizing
     ) {
       stop();
-
       setState("thinking");
     }
   }, [
@@ -103,10 +186,15 @@ function App() {
   ]);
 
   /*
-   * Display speech recognition errors.
+   * ERROR
    */
+
   const displayError =
     error ?? speechError;
+
+  /*
+   * UI
+   */
 
   return (
     <main className="app">
@@ -119,7 +207,8 @@ function App() {
         <span>CHANGLI</span>
 
         <small>
-          {isListening || isRecognizing
+          {isListening ||
+          isRecognizing
             ? "LISTENING"
             : state.toUpperCase()}
         </small>
@@ -133,9 +222,10 @@ function App() {
 
       {/*
        * Temporary development controls.
-       * Nanti akan diganti global hotkey /
-       * wake word.
+       * Nanti akan diganti global hotkey
+       * dan wake word.
        */}
+
       <div className="state-controls">
         <button
           onClick={() =>
@@ -156,7 +246,8 @@ function App() {
         <button
           onClick={handleListen}
         >
-          {isListening || isRecognizing
+          {isListening ||
+          isRecognizing
             ? "Stop Mic"
             : "🎙 Listen"}
         </button>
@@ -181,6 +272,7 @@ function App() {
       {/*
        * Temporary transcript display.
        */}
+
       <div className="voice-transcript">
         {interimTranscript && (
           <span className="interim">

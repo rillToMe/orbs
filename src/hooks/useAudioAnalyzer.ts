@@ -65,6 +65,9 @@ export function useAudioAnalyzer(
   const [isListening, setIsListening] =
     useState(false);
 
+  const [speechEnded, setSpeechEnded] =
+    useState(false);
+
   const [error, setError] =
     useState<string | null>(null);
 
@@ -173,6 +176,8 @@ export function useAudioAnalyzer(
 
         silenceStartedRef.current =
           null;
+
+        setSpeechEnded(false);
 
         const frequencyData =
           new Uint8Array(
@@ -286,23 +291,16 @@ export function useAudioAnalyzer(
               silenceStartedRef.current;
 
             if (
-              silenceTime >=
-              silenceDuration
-            ) {
-              /*
-               * Tell App that the user
-               * has finished speaking.
-               */
-              onSilence?.();
+                silenceTime >=
+                silenceDuration
+                ) {
+                setSpeechEnded(true);
 
-              /*
-               * Prevent repeated callbacks.
-               */
-              hasDetectedSpeechRef.current =
-                false;
+                hasDetectedSpeechRef.current =
+                    false;
 
-              silenceStartedRef.current =
-                null;
+                silenceStartedRef.current =
+                    null;
             }
           }
 
@@ -379,6 +377,8 @@ export function useAudioAnalyzer(
     );
 
     setIsListening(false);
+
+    setSpeechEnded(false);
   }, []);
 
   useEffect(() => {
@@ -391,6 +391,7 @@ export function useAudioAnalyzer(
     audioData,
     isListening,
     error,
+    speechEnded,
     start,
     stop,
   };
